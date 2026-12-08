@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Valenzuela FreshExpress — Prototype Proof</title>
+<style>
+  :root{--ink:#12365a;--bar:#7a9cc6;--line:#cfd8e3;--soft:#f5f8fc}
+  *{box-sizing:border-box}
+  body{font-family:"Segoe UI",Arial,sans-serif;margin:0;padding:32px 20px;color:#1a1a1a;background:#fff;line-height:1.55}
+  .wrap{max-width:900px;margin:0 auto}
+  h1{font-size:26px;margin:0 0 4px;color:var(--ink)}
+  .sub{color:#555;font-size:14px;margin-bottom:6px}
+  .tag{display:inline-block;font-size:12px;background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:2px 10px;color:#445;margin:0 6px 6px 0}
+  h2{font-size:18px;margin:32px 0 10px;color:var(--ink);border-bottom:1px solid var(--line);padding-bottom:6px}
+  h3{font-size:15px;margin:20px 0 8px;color:var(--ink)}
+  .kpis{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}
+  .kpi{flex:1 1 150px;border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:var(--soft)}
+  .kpi b{display:block;font-size:20px;color:var(--ink)}
+  .kpi span{font-size:12px;color:#555}
+  table{border-collapse:collapse;width:100%;font-size:14px;margin:10px 0}
+  th,td{border-bottom:1px solid #d5dce6;padding:7px 10px;text-align:left}
+  th{background:#e6edf6;font-weight:600}
+  .num{text-align:right;font-variant-numeric:tabular-nums}
+  .mini{height:12px;background:var(--bar);border-radius:3px}
+  .note{color:#666;font-size:13px;margin-top:28px;border-top:1px solid #ddd;padding-top:12px}
+  .warn{background:#fff8e6;border:1px solid #f0d9a0;border-radius:8px;padding:12px 14px;font-size:14px;margin:16px 0}
+  a.btn{display:inline-block;background:var(--ink);color:#fff;text-decoration:none;padding:10px 18px;border-radius:6px;font-size:15px;margin-top:8px}
+  code{background:#f2f4f8;padding:1px 5px;border-radius:4px;font-size:13px}
+  ul{padding-left:20px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>Valenzuela FreshExpress — Prototype Proof</h1>
+  <div class="sub">ITEL5 Final Project &middot; Cloud Database and Data Warehouse Proposal (Scenario A)</div>
+  <div class="sub">Bulahan, Stephen Rey &middot; Genora, Jhustine Rain &middot; December 2026</div>
+  <div>
+    <span class="tag">Star schema</span>
+    <span class="tag">ETL</span>
+    <span class="tag">2 analytical queries</span>
+    <span class="tag">575 sales rows</span>
+  </div>
+
+  <div class="warn">
+    <b>What this page is.</b> A read-only publication of the prototype results described in the proposal.
+    The prototype is a <b>local SQLite simulation</b> of the star schema, built on <b>synthetic data</b>.
+    It is <b>not</b> a cloud deployment, it contains no customer data, and the figures are not real business results.
+  </div>
+
+  <h2>1. ETL summary</h2>
+  <div class="kpis">
+    <div class="kpi"><b>602</b><span>Raw rows extracted</span></div>
+    <div class="kpi"><b>2</b><span>Duplicates removed</span></div>
+    <div class="kpi"><b>25</b><span>Rows rejected</span></div>
+    <div class="kpi"><b>575</b><span>Rows loaded into Fact_Sales</span></div>
+  </div>
+  <p style="font-size:14px;color:#444;margin:4px 0">
+    Cleaning rules applied: duplicate removal by order ID, barangay name standardisation (33 values),
+    rejection of null or negative quantities and prices, and conversion of timestamps to Philippine Standard Time.
+  </p>
+
+  <h2>2. Query 1 — monthly net profit per barangay</h2>
+  <p style="font-size:14px;color:#444;margin:4px 0"><code>SELECT b.barangay_name, d.year, d.month, SUM(f.net_profit) … GROUP BY …</code></p>
+  <table>
+    <tr><th>Barangay</th><th style="width:42%">Relative size</th><th class="num">Net profit (PHP)</th></tr>
+    <tr><td>Ugong</td><td><div class="mini" style="width:100%"></div></td><td class="num">6,455</td></tr>
+    <tr><td>Malinta</td><td><div class="mini" style="width:97.2%"></div></td><td class="num">6,273</td></tr>
+    <tr><td>Marulas</td><td><div class="mini" style="width:79.9%"></div></td><td class="num">5,157</td></tr>
+    <tr><td>Parada</td><td><div class="mini" style="width:78.7%"></div></td><td class="num">5,082</td></tr>
+    <tr><td>Karuhatan</td><td><div class="mini" style="width:76.4%"></div></td><td class="num">4,932</td></tr>
+    <tr><td>Gen. T. de Leon</td><td><div class="mini" style="width:74.3%"></div></td><td class="num">4,799</td></tr>
+    <tr><td>Lingunan</td><td><div class="mini" style="width:70.2%"></div></td><td class="num">4,533</td></tr>
+    <tr><td>Maysan</td><td><div class="mini" style="width:60.1%"></div></td><td class="num">3,877</td></tr>
+  </table>
+
+  <h2>3. Query 2 — average order revenue per warehouse</h2>
+  <p style="font-size:14px;color:#444;margin:4px 0"><code>SELECT w.warehouse_name, AVG(f.gross_revenue) … GROUP BY …</code></p>
+  <table>
+    <tr><th>Warehouse</th><th style="width:40%">Relative size</th><th class="num">Average revenue (PHP)</th><th class="num">Orders</th></tr>
+    <tr><td>WH-Marulas</td><td><div class="mini" style="width:100%"></div></td><td class="num">687.93</td><td class="num">147</td></tr>
+    <tr><td>WH-Karuhatan</td><td><div class="mini" style="width:98.8%"></div></td><td class="num">679.97</td><td class="num">153</td></tr>
+    <tr><td>WH-Ugong</td><td><div class="mini" style="width:93.4%"></div></td><td class="num">642.48</td><td class="num">143</td></tr>
+    <tr><td>WH-Malinta</td><td><div class="mini" style="width:88.1%"></div></td><td class="num">606.33</td><td class="num">132</td></tr>
+  </table>
+
+  <h2>4. Interactive dashboard</h2>
+  <p style="font-size:14px;color:#444">The same results rendered as a dashboard view.</p>
+  <a class="btn" href="dashboard.html">Open the dashboard →</a>
+
+  <h2>5. What this proof does and does not show</h2>
+  <ul style="font-size:14px;color:#333">
+    <li><b>Shows:</b> the star schema holds the sales grain correctly, the ETL rules run and are reproducible, and both analytical queries return the values reported in the proposal.</li>
+    <li><b>Shows:</b> the numbers in the proposal (602 → 575 rows, Ugong highest at PHP 6,455, Maysan lowest at PHP 3,877) are internally consistent with the prototype output.</li>
+    <li><b>Does not show:</b> cloud performance, concurrency under load, RDS failover, or real business behaviour. Those require the production deployment described in the proposal.</li>
+  </ul>
+
+  <div class="note">
+    Source: <code>freshexpress.db</code> (SQLite), synthetic data, September to November 2026, generated 4 December 2026.
+    Query 1 covers November 2026. Figures in Philippine pesos. Published for academic demonstration only.
+  </div>
+
+</div>
+</body>
+</html>

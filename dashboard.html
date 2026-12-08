@@ -1,0 +1,25 @@
+<!doctype html><html><head><meta charset="utf-8"><title>FreshExpress Dashboard</title><style>
+body{font-family:Segoe UI,Arial,sans-serif;margin:0;padding:28px 36px;max-width:1000px;color:#1a1a1a;background:#fff}
+h1{font-size:24px;margin:0 0 4px;color:#12365a}
+.sub{color:#555;font-size:14px;margin-bottom:22px}
+h2{font-size:18px;margin:26px 0 10px;color:#12365a}
+.kpis{display:flex;gap:14px;margin-bottom:8px}
+.kpi{flex:1;border:1px solid #cfd8e3;border-radius:8px;padding:12px 14px;background:#f5f8fc}
+.kpi b{display:block;font-size:20px;color:#12365a}.kpi span{font-size:12px;color:#555}
+.row{display:flex;align-items:center;margin:7px 0;font-size:15px}
+.lbl{width:150px}.track{flex:1;background:#eef2f7;border-radius:4px;height:26px}
+.bar{background:#7a9cc6;height:26px;border-radius:4px}.bar.top{background:#12365a}
+.val{width:130px;text-align:right;font-weight:600}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{border-bottom:1px solid #d5dce6;padding:8px 10px;text-align:left}th{background:#e6edf6}
+.num{text-align:right}.mini{height:14px;background:#7a9cc6;border-radius:3px}
+.note{color:#666;font-size:12px;margin-top:22px;border-top:1px solid #ddd;padding-top:10px}
+</style></head><body>
+<h1>Ugong earned the highest net profit in November 2026</h1>
+<div class="sub">Valenzuela FreshExpress demo dashboard. Net profit per barangay, bars start at zero, darkest bar is the top barangay.</div>
+<div class="kpis"><div class="kpi"><b>PHP 6,455</b><span>Highest: Ugong</span></div><div class="kpi"><b>PHP 3,877</b><span>Lowest: Maysan</span></div><div class="kpi"><b>575</b><span>Rows loaded after ETL (of 602 raw)</span></div></div>
+<h2>Net profit per barangay, November 2026 (PHP)</h2><div class="row"><span class="lbl">Ugong</span><div class="track"><div class="bar top" style="width:100.0%"></div></div><span class="val">PHP 6,455</span></div><div class="row"><span class="lbl">Malinta</span><div class="track"><div class="bar" style="width:97.2%"></div></div><span class="val">PHP 6,273</span></div><div class="row"><span class="lbl">Marulas</span><div class="track"><div class="bar" style="width:79.9%"></div></div><span class="val">PHP 5,157</span></div><div class="row"><span class="lbl">Parada</span><div class="track"><div class="bar" style="width:78.7%"></div></div><span class="val">PHP 5,082</span></div><div class="row"><span class="lbl">Karuhatan</span><div class="track"><div class="bar" style="width:76.4%"></div></div><span class="val">PHP 4,932</span></div><div class="row"><span class="lbl">Gen. T. de Leon</span><div class="track"><div class="bar" style="width:74.3%"></div></div><span class="val">PHP 4,799</span></div><div class="row"><span class="lbl">Lingunan</span><div class="track"><div class="bar" style="width:70.2%"></div></div><span class="val">PHP 4,533</span></div><div class="row"><span class="lbl">Maysan</span><div class="track"><div class="bar" style="width:60.1%"></div></div><span class="val">PHP 3,877</span></div>
+<h2>Average order revenue per warehouse</h2>
+<table><tr><th>Warehouse</th><th style="width:40%">Relative size</th><th class="num">Avg revenue</th><th class="num">Orders</th></tr><tr><td>WH-Marulas</td><td><div class="mini" style="width:100.0%"></div></td><td class="num">PHP 687.93</td><td class="num">147</td></tr><tr><td>WH-Karuhatan</td><td><div class="mini" style="width:98.8%"></div></td><td class="num">PHP 679.97</td><td class="num">153</td></tr><tr><td>WH-Ugong</td><td><div class="mini" style="width:93.4%"></div></td><td class="num">PHP 642.48</td><td class="num">143</td></tr><tr><td>WH-Malinta</td><td><div class="mini" style="width:88.1%"></div></td><td class="num">PHP 606.33</td><td class="num">132</td></tr></table>
+<div class="note">ETL: 602 raw rows, 2 duplicates removed, 25 rejected, 575 loaded. Source: demo database freshexpress.db (synthetic data), n = 575 sales rows, Sep to Nov 2026, generated 4 Dec 2026. Sample data is synthetic and generated for demonstration. This is a local SQLite simulation of the star schema, not a cloud deployment.</div>
+</body></html>
