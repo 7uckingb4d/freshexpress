@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FreshExpress — Live SQL Query Console</title>
+<style>
+  :root{--ink:#12365a;--bar:#7a9cc6;--line:#cfd8e3;--soft:#f5f8fc}
+  *{box-sizing:border-box}
+  body{font-family:"Segoe UI",Arial,sans-serif;margin:0;padding:28px 20px;color:#1a1a1a;background:#fff;line-height:1.5}
+  .wrap{max-width:1000px;margin:0 auto}
+  h1{font-size:24px;margin:0 0 4px;color:var(--ink)}
+  .sub{color:#555;font-size:14px;margin-bottom:14px}
+  h2{font-size:16px;margin:22px 0 8px;color:var(--ink)}
+  .warn{background:#fff8e6;border:1px solid #f0d9a0;border-radius:8px;padding:10px 14px;font-size:13px;margin:12px 0 18px}
+  .bar{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+  button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--soft);color:var(--ink);padding:7px 12px;border-radius:6px;cursor:pointer}
+  button:hover{background:#e6edf6}
+  button.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
+  textarea{width:100%;min-height:130px;font-family:Consolas,"Courier New",monospace;font-size:13px;padding:12px;border:1px solid var(--line);border-radius:8px;background:#fcfdff;color:#111;resize:vertical}
+  table{border-collapse:collapse;width:100%;font-size:13px;margin:12px 0}
+  th,td{border-bottom:1px solid #d5dce6;padding:6px 9px;text-align:left}
+  th{background:#e6edf6;position:sticky;top:0}
+  .num{text-align:right;font-variant-numeric:tabular-nums}
+  .meta{font-size:12px;color:#666;margin:6px 0}
+  .err{background:#fdecea;border:1px solid #f5c2c0;color:#8a1f17;padding:10px 12px;border-radius:8px;font-size:13px;white-space:pre-wrap}
+  .ok{color:#1a6b3c;font-weight:600}
+  .tables{font-size:13px;color:#333}
+  .tables code{background:#f2f4f8;padding:1px 5px;border-radius:4px}
+  a{color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>FreshExpress — Live SQL Query Console</h1>
+  <div class="sub">Valenzuela FreshExpress prototype &middot; ITEL5 Final Project &middot; Bulahan &amp; Genora, December 2026</div>
+
+  <div class="warn">
+    <b>This page runs the real prototype database in your browser.</b> The SQLite file <code>freshexpress.db</code>
+    (synthetic data, 575 sales rows) is loaded into WebAssembly, and the queries below execute against it.
+    Nothing is sent to a server. Data is synthetic; this is not a cloud deployment.
+  </div>
+
+  <div id="status" class="meta">Loading database…</div>
+  <div id="tables" class="tables"></div>
+
+  <h2>Query</h2>
+  <div class="bar">
+    <button data-q="q1" class="primary">Query 1 — net profit per barangay</button>
+    <button data-q="q1nov">Query 1 — November 2026 only</button>
+    <button data-q="q2">Query 2 — avg revenue per warehouse</button>
+    <button data-q="counts">Row counts</button>
+    <button data-q="ddl">Star schema (DDL)</button>
+    <button data-q="clear">Clear</button>
+  </div>
+  <textarea id="sql" spellcheck="false"></textarea>
+  <div class="bar">
+    <button id="run" class="primary">▶ Run query (Ctrl+Enter)</button>
+  </div>
+
+  <div id="meta" class="meta"></div>
+  <div id="out"></div>
+</div>
+
+<script src="vendor/sql-wasm.js"></script>
+<script>
+const Q = {
+  q1: `SELECT b.barangay_name, d.year, d.month, SUM(f.net_profit) AS total_profit
+FROM Fact_Sales f
+JOIN Dim_Barangay b ON f.barangay_key = b.barangay_key
+JOIN Dim_Date d ON f.date_key = d.date_key
+GROUP BY b.barangay_name, d.year, d.month
+ORDER BY total_profit DESC;`,
+  q1nov: `SELECT b.barangay_name, SUM(f.net_profit) AS total_profit
+FROM Fact_Sales f
+JOIN Dim_Barangay b ON f.barangay_key = b.barangay_key
+JOIN Dim_Date d ON f.date_key = d.date_key
+WHERE d.year = 2026 AND d.month = 11
+GROUP BY b.barangay_name
+ORDER BY total_profit DESC;`,
+  q2: `SELECT w.warehouse_name, AVG(f.gross_revenue) AS avg_revenue, COUNT(*) AS orders
+FROM Fact_Sales f
+JOIN Dim_Warehouse w ON f.warehouse_key = w.warehouse_key
+GROUP BY w.warehouse_name
+ORDER BY avg_revenue DESC;`,
+  counts: `SELECT 'Dim_Barangay' AS table_name, COUNT(*) AS rows FROM Dim_Barangay
+UNION ALL SELECT 'Dim_Product', COUNT(*) FROM Dim_Product
+UNION ALL SELECT 'Dim_Date', COUNT(*) FROM Dim_Date
+UNION ALL SELECT 'Dim_Warehouse', COUNT(*) FROM Dim_Warehouse
+UNION ALL SELECT 'Fact_Sales', COUNT(*) FROM Fact_Sales;`,
+  ddl: `SELECT sql FROM sqlite_master WHERE type = 'table' ORDER BY name;`
+};
+
+let db = null;
+const $ = (id) => document.getElementById(id);
+
+function esc(s){ return String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+
+function render(results){
+  if (!results.length) { $('out').innerHTML = '<div class="meta ok">Statement executed. No rows returned.</div>'; return; }
+  let html = '';
+  for (const r of results) {
+    html += '<table><thead><tr>' + r.columns.map(c => '<th>' + esc(c) + '</th>').join('') + '</tr></thead><tbody>';
+    for (const row of r.values) {
+      html += '<tr>' + row.map((v, i) => {
+        const n = typeof v === 'number' && Number.isFinite(v);
+        const txt = v === null ? '<span style="color:#999">NULL</span>' : esc(n ? v.toLocaleString('en-US', {maximumFractionDigits:2}) : v);
+        return '<td class="' + (n ? 'num' : '') + '">' + txt + '</td>';
+      }).join('') + '</tr>';
+    }
+    html += '</tbody></table>';
+  }
+  $('out').innerHTML = html;
+}
+
+async function load(){
+  try {
+    const SQL = await initSqlJs({ locateFile: f => 'vendor/' + f });
+    const buf = await fetch('freshexpress.db').then(r => {
+      if (!r.ok) throw new Error('freshexpress.db not found (' + r.status + ')');
+      return r.arrayBuffer();
+    });
+    db = new SQL.Database(new Uint8Array(buf));
+    const t = db.exec("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name");
+    const names = t.length ? t[0].values.map(v => v[0]) : [];
+    let counts = 'Tables: ';
+    for (const n of names) {
+      const c = db.exec('SELECT COUNT(*) FROM "' + n + '"');
+      counts += '<code>' + esc(n) + '</code> (' + c[0].values[0][0] + ') &nbsp; ';
+    }
+    $('tables').innerHTML = counts;
+    $('status').innerHTML = '<span class="ok">Database ready.</span> SQLite running in WebAssembly — real queries, real rows.';
+    $('sql').value = Q.q1;
+    run();
+  } catch (e) {
+    $('status').innerHTML = '<div class="err">Could not load the database: ' + esc(e.message) + '</div>';
+  }
+}
+
+function run(){
+  if (!db) return;
+  const sql = $('sql').value.trim();
+  if (!sql) return;
+  const t0 = performance.now();
+  try {
+    const res = db.exec(sql);
+    const ms = Math.round(performance.now() - t0);
+    const rows = res.reduce((a, r) => a + r.values.length, 0);
+    $('meta').innerHTML = '<span class="ok">OK</span> — ' + res.length + ' result set(s), ' + rows + ' row(s), ' + ms + ' ms';
+    $('out').innerHTML = '';
+    render(res);
+  } catch (e) {
+    $('meta').innerHTML = '';
+    $('out').innerHTML = '<div class="err">SQL error: ' + esc(e.message) + '</div>';
+  }
+}
+
+document.querySelectorAll('button[data-q]').forEach(b => {
+  b.addEventListener('click', () => {
+    const k = b.dataset.q;
+    if (k === 'clear') { $('sql').value = ''; $('out').innerHTML = ''; $('meta').innerHTML = ''; return; }
+    $('sql').value = Q[k] || '';
+    run();
+  });
+});
+$('run').addEventListener('click', run);
+$('sql').addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); run(); }
+});
+load();
+</script>
+</body>
+</html>

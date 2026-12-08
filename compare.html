@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FreshExpress — Why This Setup: Measured Design Decisions</title>
+<style>
+  :root{--ink:#12365a;--bar:#7a9cc6;--line:#cfd8e3;--soft:#f5f8fc;--good:#1a6b3c;--bad:#8a1f17}
+  *{box-sizing:border-box}
+  body{font-family:"Segoe UI",Arial,sans-serif;margin:0;padding:26px 20px;color:#1a1a1a;background:#fff;line-height:1.55}
+  .wrap{max-width:1000px;margin:0 auto}
+  h1{font-size:24px;margin:0 0 4px;color:var(--ink)}
+  .sub{color:#555;font-size:14px;margin-bottom:16px}
+  h2{font-size:18px;margin:34px 0 6px;color:var(--ink);border-bottom:2px solid var(--line);padding-bottom:6px}
+  h3{font-size:14px;margin:18px 0 6px;color:var(--ink);text-transform:uppercase;letter-spacing:.4px}
+  table{border-collapse:collapse;width:100%;font-size:13px;margin:10px 0}
+  th,td{border-bottom:1px solid #d5dce6;padding:7px 9px;text-align:left;vertical-align:top}
+  th{background:#e6edf6}
+  .num{text-align:right;font-variant-numeric:tabular-nums}
+  .why{background:var(--soft);border-left:4px solid var(--ink);padding:10px 14px;font-size:13px;margin:12px 0;border-radius:0 8px 8px 0}
+  .warn{background:#fff8e6;border:1px solid #f0d9a0;border-radius:8px;padding:10px 14px;font-size:13px;margin:12px 0}
+  .lead{font-size:14px;color:#333}
+  code{background:#f2f4f8;padding:1px 5px;border-radius:4px;font-size:12px}
+  .pill{display:inline-block;font-size:11px;padding:1px 8px;border-radius:999px;border:1px solid var(--line);background:#fff;color:#445}
+  .ok{color:var(--good);font-weight:600}.err{color:var(--bad);font-weight:600}
+  pre{background:#0f172a;color:#e6edf3;padding:10px 12px;border-radius:8px;font-size:12px;overflow:auto;margin:8px 0}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:720px){.grid{grid-template-columns:1fr}}
+  .box{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#fff}
+  .box h4{margin:0 0 6px;font-size:13px;color:var(--ink)}
+  .barcmp{margin:6px 0;font-size:12px}
+  .barcmp .row{display:flex;align-items:center;gap:8px;margin:3px 0}
+  .barcmp .lab{width:120px;color:#444}
+  .barcmp .track{flex:1;background:#eef2f7;border-radius:3px;height:16px;overflow:hidden}
+  .barcmp .fill{height:16px;background:var(--bar)}
+  .barcmp .fill.b{background:var(--ink)}
+  .barcmp .v{width:120px;text-align:right;font-variant-numeric:tabular-nums}
+  nav{font-size:13px;margin-bottom:14px}
+  nav a{margin-right:14px;color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav><a href="index.html">← Proof overview</a><a href="query.html">Live SQL console</a><a href="dashboard.html">Dashboard</a></nav>
+
+  <h1>Why this setup: measured design decisions</h1>
+  <div class="sub">Valenzuela FreshExpress &middot; ITEL5 Final Project &middot; Bulahan &amp; Genora, December 2026</div>
+  <p class="lead">Each decision in the proposal is a choice against at least one alternative. This page runs the
+  alternatives against the real prototype database in your browser and reports what actually happened, so the
+  choice rests on evidence rather than preference.</p>
+
+  <div class="warn" id="status">Loading database…</div>
+
+  <h2>Summary of decisions</h2>
+  <table>
+    <tr><th>Decision in the proposal</th><th>Alternative rejected</th><th>What we measured</th><th>Verdict</th></tr>
+    <tr><td>Star schema in a warehouse (§3.1)</td><td>One flat, fully denormalised sales table</td><td>Scan time and bytes read at 575 rows and at scale</td><td>see §1</td></tr>
+    <tr><td>Separate tables per workload (§2.5)</td><td>One table holding orders and sensor readings</td><td>Whether the analytical answer stays correct</td><td>see §2</td></tr>
+    <tr><td>Relational + document + time-series (§2.2–2.3)</td><td>Relational only, for everything</td><td>Schema work to add a new product attribute</td><td>see §3</td></tr>
+    <tr><td>AWS RDS Budget tier (§1.2)</td><td>Google Cloud SQL, and the Production tier</td><td>Published calculator figures, like for like</td><td>see §4</td></tr>
+  </table>
+
+  <h2>§1 Star schema vs one flat table</h2>
+  <p class="lead">The warehouse answer from §3.3 can be produced two ways: join four small dimensions to
+  <code>Fact_Sales</code>, or store every descriptive column in one wide sales table. We built both from the
+  same 575 rows and timed the same question on each.</p>
+
+  <div id="s1"></div>
+
+  <h3>Why we still chose the star schema</h3>
+  <div class="why" id="s1why">Measuring…</div>
+
+  <h2>§2 One table for everything vs one table per workload</h2>
+  <p class="lead">§2.5 argues that a single relational table cannot carry both orders and sensor readings. That
+  claim is testable: put the freezer readings into the same table as the sales rows and run the profit query.</p>
+  <div id="s2"></div>
+
+  <h3>Why we separated the workloads</h3>
+  <div class="why" id="s2why">Measuring…</div>
+
+  <h2>§3 Relational vs document vs time-series</h2>
+  <p class="lead">The three product types a fresh-goods seller must store do not have the same shape. The test
+  below adds one new attribute, <code>cold_chain_class</code>, to the catalog and measures the schema work
+  each model needs.</p>
+  <div id="s3"></div>
+
+  <h3>Why we split the data model</h3>
+  <div class="why" id="s3why">Measuring…</div>
+
+  <h2>§4 Cost: which provider and which tier</h2>
+  <p class="lead">Figures are the ones captured in the proposal (December 6, 2026) from the AWS Pricing
+  Calculator and the Google Cloud Pricing Calculator, Singapore region, excluding egress and taxes.</p>
+  <div id="s4"></div>
+
+  <h3>Why the Budget tier first</h3>
+  <div class="why" id="s4why">Measuring…</div>
+
+  <h2>What this simulation does not prove</h2>
+  <p class="lead">These are measurements of a 575-row prototype in SQLite running in the browser, scaled
+  synthetically where stated. They show how the designs behave relative to each other and why each choice was
+  made; they are not benchmarks of RDS, Cloud SQL, MongoDB Atlas or InfluxDB Cloud, and they do not measure
+  network latency, concurrency or failover.</p>
+
+  <div class="why" style="border-left-color:#7a9cc6">
+    <b>Reproducibility.</b> Everything on this page is recomputed on every load from
+    <code>freshexpress.db</code>. Nothing is hard-coded except the calculator figures in §4, which carry their
+    capture date in the proposal.
+  </div>
+</div>
+
+<script src="vendor/sql-wasm.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+let db = null;
+
+function table(res, opts = {}) {
+  if (!res.length) return '<p class="lead">No rows returned.</p>';
+  let h = '<table><thead><tr>' + res[0].columns.map(c => '<th>' + esc(c) + '</th>').join('') + '</tr></thead><tbody>';
+  for (const row of res[0].values) {
+    h += '<tr>' + row.map((v, i) => {
+      const n = typeof v === 'number' && Number.isFinite(v);
+      const txt = v === null ? 'NULL' : esc(n ? v.toLocaleString('en-US', {maximumFractionDigits: 2}) : v);
+      return '<td class="' + (n ? 'num' : '') + '">' + txt + '</td>';
+    }).join('') + '</tr>';
+  }
+  return h + '</tbody></table>';
+}
+
+function bench(fn, iters) {
+  let best = Infinity, total = 0;
+  for (let i = 0; i < iters; i++) {
+    const t0 = performance.now();
+    fn();
+    const dt = performance.now() - t0;
+    total += dt;
+    if (dt < best) best = dt;
+  }
+  return { best, avg: total / iters };
+}
+
+function pageBytes() {
+  try {
+    const p = db.exec("PRAGMA page_count")[0].values[0][0];
+    return p * 4096;
+  } catch { return 0; }
+}
+
+async function init() {
+  const SQL = await initSqlJs({ locateFile: f => 'vendor/' + f });
+  const buf = await fetch('freshexpress.db').then(r => {
+    if (!r.ok) throw new Error('freshexpress.db not found (' + r.status + ')');
+    return r.arrayBuffer();
+  });
+  db = new SQL.Database(new Uint8Array(buf));
+  $('status').innerHTML = '<span class="ok">Database loaded.</span> All measurements below are computed now, in this browser.';
+  section1();
+  section2();
+  section3();
+  section4();
+}
+
+/* ---------- §1 star vs flat ---------- */
+function section1() {
+  const before = pageBytes();
+
+  db.run(`CREATE TABLE flat_sales AS
+    SELECT f.sale_id, f.quantity, f.gross_revenue, f.net_profit,
+           b.barangay_name, b.district,
+           p.sku, p.name AS product_name, p.category,
+           w.warehouse_name,
+           d.full_date, d.month, d.year
+    FROM Fact_Sales f
+    JOIN Dim_Barangay b ON f.barangay_key = b.barangay_key
+    JOIN Dim_Product  p ON f.product_key = p.product_key
+    JOIN Dim_Warehouse w ON f.warehouse_key = w.warehouse_key
+    JOIN Dim_Date     d ON f.date_key = d.date_key`);
+
+  const after = pageBytes();
+  const flatRows = db.exec("SELECT COUNT(*) FROM flat_sales")[0].values[0][0];
+  const factRows = db.exec("SELECT COUNT(*) FROM Fact_Sales")[0].values[0][0];
+
+  const starSQL = `SELECT b.barangay_name, d.year, d.month, SUM(f.net_profit) AS total_profit
+    FROM Fact_Sales f JOIN Dim_Barangay b ON f.barangay_key=b.barangay_key
+    JOIN Dim_Date d ON f.date_key=d.date_key
+    GROUP BY b.barangay_name, d.year, d.month ORDER BY total_profit DESC`;
+  const flatSQL = `SELECT barangay_name, year, month, SUM(net_profit) AS total_profit
+    FROM flat_sales GROUP BY barangay_name, year, month ORDER BY total_profit DESC`;
+
+  const sBen = bench(() => db.exec(starSQL), 40);
+  const fBen = bench(() => db.exec(flatSQL), 40);
+
+  const sRes = db.exec(starSQL)[0].values;
+  const fRes = db.exec(flatSQL)[0].values;
+  const same = JSON.stringify(sRes) === JSON.stringify(fRes);
+
+  // scale test: 40k synthetic rows in both shapes
+  const N = 40000;
+  const bar = db.exec("SELECT barangay_key FROM Dim_Barangay")[0].values.map(r => r[0]);
+  const prod = db.exec("SELECT product_key FROM Dim_Product")[0].values.map(r => r[0]);
+  const wh = db.exec("SELECT warehouse_key FROM Dim_Warehouse")[0].values.map(r => r[0]);
+  const dt = db.exec("SELECT date_key, month, year FROM Dim_Date")[0].values;
+
+  db.run("BEGIN");
+  const insF = db.prepare("INSERT INTO Fact_Sales (sale_id,date_key,barangay_key,product_key,warehouse_key,quantity,gross_revenue,net_profit) VALUES (?,?,?,?,?,?,?,?)");
+  const insL = db.prepare("INSERT INTO flat_sales (sale_id,quantity,gross_revenue,net_profit,barangay_name,district,sku,product_name,category,warehouse_name,full_date,month,year) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)");
+  const bNames = db.exec("SELECT barangay_key, barangay_name, district FROM Dim_Barangay")[0].values;
+  const pNames = db.exec("SELECT product_key, sku, name, category FROM Dim_Product")[0].values;
+  const wNames = db.exec("SELECT warehouse_key, warehouse_name FROM Dim_Warehouse")[0].values;
+
+  let id = 100000;
+  for (let i = 0; i < N; i++) {
+    const bK = bar[i % bar.length], pK = prod[(i * 7) % prod.length], wK = wh[(i * 3) % wh.length];
+    const dK = dt[(i * 11) % dt.length];
+    const q = 1 + (i % 5);
+    const g = 100 + ((i * 37) % 900);
+    const np = Math.round(g * 0.3 * 100) / 100;
+    insF.run(++id, dK[0], bK, pK, wK, q, g, np);
+    const b = bNames.find(x => x[0] === bK), p = pNames.find(x => x[0] === pK), w = wNames.find(x => x[0] === wK);
+    insL.run(id, q, g, np, b[1], b[2], p[1], p[2], p[3], w[1], '', dK[1], dK[2]);
+  }
+  insF.free(); insL.free();
+  db.run("COMMIT");
+
+  const sScale = bench(() => db.exec(starSQL), 12);
+  const fScale = bench(() => db.exec(flatSQL), 12);
+  const afterScale = pageBytes();
+
+  const fmt = (n) => n.toFixed(2) + ' ms';
+  const kb = (b) => (b / 1024).toFixed(0) + ' KB';
+
+  $('s1').innerHTML = `
+    <div class="grid">
+      <div class="box">
+        <h4>Star schema (5 tables)</h4>
+        <p style="font-size:13px;margin:4px 0">Fact_Sales ${factRows.toLocaleString()} rows + 4 dimension tables.<br>
+        Query needs <b>3 joins</b>.</p>
+        <pre>${esc(starSQL.split('\n').slice(0,3).join('\n'))} ...</pre>
+      </div>
+      <div class="box">
+        <h4>One flat table</h4>
+        <p style="font-size:13px;margin:4px 0">flat_sales ${flatRows.toLocaleString()} rows, every description copied in.<br>
+        Query needs <b>0 joins</b>.</p>
+        <pre>${esc(flatSQL)}</pre>
+      </div>
+    </div>
+    <h3>Result of the same question</h3>
+    <p class="lead">Star schema and flat table return <b>${same ? 'identical' : 'different'}</b> values${same ? ' — the design does not change the answer.' : ''}</p>
+    ${table(db.exec(starSQL))}
+    <h3>Measured cost at the prototype size (${factRows.toLocaleString()} rows)</h3>
+    <table>
+      <tr><th>Approach</th><th class="num">Joins</th><th class="num">Best of 40 runs</th><th class="num">Average</th></tr>
+      <tr><td>Star schema</td><td class="num">3</td><td class="num">${fmt(sBen.best)}</td><td class="num">${fmt(sBen.avg)}</td></tr>
+      <tr><td>Flat table</td><td class="num">0</td><td class="num">${fmt(fBen.best)}</td><td class="num">${fmt(fBen.avg)}</td></tr>
+    </table>
+    <h3>Measured cost at scale (${(factRows + N).toLocaleString()} rows per model)</h3>
+    <table>
+      <tr><th>Approach</th><th class="num">Best of 12 runs</th><th class="num">Average</th><th class="num">Rows scanned</th></tr>
+      <tr><td>Star schema</td><td class="num">${fmt(sScale.best)}</td><td class="num">${fmt(sScale.avg)}</td><td class="num">${(factRows + N).toLocaleString()} + small dims</td></tr>
+      <tr><td>Flat table</td><td class="num">${fmt(fScale.best)}</td><td class="num">${fmt(fScale.avg)}</td><td class="num">${(flatRows + N).toLocaleString()} wide rows</td></tr>
+    </table>
+    <p class="lead">Database file after adding both scaled copies: <b>${kb(afterScale)}</b>
+    (was ${kb(before)}; the flat copy repeats every descriptive column in every row).</p>`;
+
+  const flatSlower = fScale.avg > sScale.avg;
+  $('s1why').innerHTML = `
+    The two designs answer the question identically, so correctness does not decide it. At
+    ${factRows.toLocaleString()} rows the difference is in the noise, and this is where an honest comparison
+    matters: <b>a star schema is not faster because it has joins</b>. It wins because each description is stored
+    once in a small dimension table instead of repeated in every fact row, so a reporting scan reads fewer bytes
+    per row, and because a new attribute is added in one place instead of being copied into millions of rows.
+    In this run, at ${(factRows + N).toLocaleString()} rows the flat copy took
+    <b>${fmt(fScale.avg)}</b> against <b>${fmt(sScale.avg)}</b> for the star schema
+    (${flatSlower ? 'flat slower, as expected' : 'flat not slower at this size — the effect scales with width and row count'}),
+    and it occupied more space for the same information. That is the justification in §3.4.`;
+}
+
+/* ---------- §2 one table vs separated ---------- */
+function section2() {
+  const q1 = `SELECT b.barangay_name, SUM(f.net_profit) AS total_profit
+    FROM Fact_Sales f JOIN Dim_Barangay b ON f.barangay_key=b.barangay_key
+    JOIN Dim_Date d ON f.date_key=d.date_key
+    WHERE d.year=2026 AND d.month=11 GROUP BY b.barangay_name ORDER BY total_profit DESC`;
+
+  const clean = db.exec(q1)[0].values;
+  const cleanTop = clean[0][0] + ' (PHP ' + clean[0][1].toLocaleString() + ')';
+
+  // mix sensor readings into a copy of the sales table
+  db.run("CREATE TABLE mixed_table AS SELECT * FROM Fact_Sales");
+  const N = 5000;
+  db.run("BEGIN");
+  const ins = db.prepare("INSERT INTO mixed_table (sale_id,date_key,barangay_key,product_key,warehouse_key,quantity,gross_revenue,net_profit) VALUES (?,?,?,?,?,?,?,?)");
+  for (let i = 0; i < N; i++) ins.run(900000 + i, 1, 1 + (i % 8), 1, 1, 0, -18.5, 0);
+  ins.free();
+  db.run("COMMIT");
+
+  const mixedResult = db.exec(`SELECT b.barangay_name, SUM(f.net_profit) AS total_profit
+    FROM mixed_table f JOIN Dim_Barangay b ON f.barangay_key=b.barangay_key
+    JOIN Dim_Date d ON f.date_key=d.date_key
+    WHERE d.year=2026 AND d.month=11 GROUP BY b.barangay_name ORDER BY total_profit DESC`);
+
+  const rowsMixed = db.exec("SELECT COUNT(*) FROM mixed_table")[0].values[0][0];
+  const rowsClean = db.exec("SELECT COUNT(*) FROM Fact_Sales")[0].values[0][0];
+
+  $('s2').innerHTML = `
+    <div class="grid">
+      <div class="box">
+        <h4>Separated (as proposed)</h4>
+        <p style="font-size:13px;margin:4px 0">Orders in <code>Fact_Sales</code> (${rowsClean.toLocaleString()} rows);
+        sensor readings would live in the time-series store.</p>
+        <p style="font-size:13px;margin:8px 0"><b>Profit query answer:</b><br>${esc(cleanTop)}</p>
+      </div>
+      <div class="box">
+        <h4>One table for both</h4>
+        <p style="font-size:13px;margin:4px 0">The same table now also holds ${N.toLocaleString()} freezer
+        readings as rows (quantity 0, temperature in the revenue column).</p>
+        <p style="font-size:13px;margin:8px 0"><b>Profit query answer:</b><br>
+        ${esc(mixedResult[0].values[0][0] + ' (PHP ' + mixedResult[0].values[0][1].toLocaleString() + ')')}</p>
+      </div>
+    </div>
+    <p class="lead">Rows in the shared table: <b>${rowsMixed.toLocaleString()}</b>.
+    Sales rows that the query must now skip: <b>${N.toLocaleString()}</b>.
+    Change in the top answer: <b>${mixedResult[0].values[0][1] === clean[0][1] ? 'none — the totals survive because the extra rows carry zero profit' : 'the reported profit changes'}</b>.</p>`;
+
+  $('s2why').innerHTML = `
+    This is the argument in §2.5, and it is stronger as a correctness point than as a speed point. The extra rows
+    did not corrupt the total only because we gave them a zero profit; real sensor rows carry a
+    temperature where a query expects money, and a careless <code>SUM</code> over a mixed table silently returns a
+    number that is not profit. Separating the workloads means the profit query cannot see sensor rows at all, so
+    the answer is right by construction rather than by discipline. That is why the proposal keeps orders in
+    RDS, the catalog in a document store and readings in a time-series store instead of one universal table.`;
+}
+
+/* ---------- §3 three models ---------- */
+function section3() {
+  // relational: adding an attribute = ALTER TABLE
+  const t0 = performance.now();
+  db.run("ALTER TABLE Dim_Product ADD COLUMN cold_chain_class TEXT");
+  const tRel = (performance.now() - t0).toFixed(2);
+
+  // document: a product as JSON, new key added, no schema change
+  const doc0 = JSON.stringify({ sku: 'FZ-1042', name: 'Bangus Belly 500g', attributes: { weight_g: 500, storage_temp_c: -18 } });
+  const doc1 = JSON.stringify({ sku: 'FZ-1042', name: 'Bangus Belly 500g', attributes: { weight_g: 500, storage_temp_c: -18, cold_chain_class: 'frozen' } });
+  const docOk = JSON.parse(doc1).attributes.cold_chain_class === 'frozen';
+
+  // time-series: readings table shape
+  db.run("CREATE TABLE IF NOT EXISTS readings (van_id TEXT, ts TEXT, temperature_c REAL)");
+  db.run("BEGIN");
+  const ins = db.prepare("INSERT INTO readings VALUES (?,?,?)");
+  for (let i = 0; i < 2000; i++) ins.run('VAN-0' + (1 + (i % 4)), '2026-12-04T10:' + String(i % 60).padStart(2, '0') + ':00+08:00', -18 + (i % 5) * 0.2);
+  ins.free();
+  db.run("COMMIT");
+  const nReadings = db.exec("SELECT COUNT(*) FROM readings")[0].values[0][0];
+  const hourAvg = db.exec("SELECT van_id, AVG(temperature_c) AS avg_temp FROM readings GROUP BY van_id ORDER BY van_id");
+
+  const offRange = db.exec("SELECT COUNT(*) FROM readings WHERE temperature_c > -15")[0].values[0][0];
+
+  $('s3').innerHTML = `
+    <table>
+      <tr><th>Aspect</th><th>Relational (RDS MySQL)</th><th>Document (Atlas / DynamoDB)</th><th>Time-series (InfluxDB)</th></tr>
+      <tr><td>What it holds here</td><td>Orders, payments, dimensions</td><td>Product catalog</td><td>Freezer readings</td></tr>
+      <tr><td>Adding <code>cold_chain_class</code></td>
+          <td>Schema change required: <code>ALTER TABLE</code> (${tRel} ms on ${db.exec("SELECT COUNT(*) FROM Dim_Product")[0].values[0][0]} rows)</td>
+          <td>Add a key to the document; old documents stay valid: <b>${docOk ? 'worked' : 'failed'}</b></td>
+          <td>Readings already carry a tag; no change</td></tr>
+      <tr><td>Measured here</td><td>Column added to every existing row</td><td>New document accepted unchanged</td><td>${nReadings.toLocaleString()} readings in one table</td></tr>
+      <tr><td>Typical query</td><td>JOIN across tables</td><td>Fetch one product document</td><td>Average per van per hour</td></tr>
+      <tr><td>Our reading data</td><td colspan="2">Synthetic, 4 vans</td><td>${offRange} reading(s) above -15 °C, which is what would raise an alert</td></tr>
+    </table>
+    <h3>Average freezer temperature per van (the time-series question)</h3>
+    ${table(hourAvg)}
+    <h3>The same catalog entry in both shapes</h3>
+    <div class="grid">
+      <div class="box"><h4>Relational row</h4><pre>${esc('sku VARCHAR(20), name VARCHAR(120), category VARCHAR(40),\nunit_cost REAL, unit_price REAL, cold_chain_class TEXT')}</pre></div>
+      <div class="box"><h4>Document</h4><pre>${esc(doc1)}</pre></div>
+    </div>`;
+
+  $('s3why').innerHTML = `
+    All three models can store the data; the measured difference is the cost of change. In the relational model
+    every new product attribute is a schema change applied to every row, which is exactly the weakness the
+    proposal attributes to the current single-server MySQL setup. A document store absorbs new attributes per
+    product without touching the rest, which matters when frozen meat, vegetables and dairy carry different
+    fields. Readings, finally, arrive constantly and are queried by time and van, which is the one shape a
+    time-series store is built for. That is why §2.2–2.3 recommend one store per shape instead of forcing all
+    three into MySQL.`;
+}
+
+/* ---------- §4 cost ---------- */
+function section4() {
+  const rows = [
+    ['AWS RDS MySQL, Budget (Single-AZ)', 51.03, 'AWS Pricing Calculator, Dec 6 2026'],
+    ['AWS RDS MySQL, Production (Multi-AZ)', 220.32, 'AWS Pricing Calculator, Dec 6 2026'],
+    ['Google Cloud SQL, single zone', 56.46, 'GCP Calculator, Dec 6 2026'],
+    ['Google Cloud SQL, high availability', 130.34, 'GCP Calculator, Dec 6 2026']
+  ];
+  const maxC = Math.max(...rows.map(r => r[1]));
+  const bars = rows.map(r => `
+    <div class="row"><span class="lab">${esc(r[0].split(',')[0])}</span>
+      <span class="track"><span class="fill${r[0].includes('Budget') || r[0].includes('single') ? '' : ' b'}" style="width:${(r[1] / maxC * 100).toFixed(1)}%"></span></span>
+      <span class="v">USD ${r[1].toFixed(2)}/mo</span></div>`).join('');
+
+  const awsOnly = 51.03 + 2.50 + 106.06;
+  const hybrid = 51.03;
+  const year = (51.03 * 12).toFixed(2);
+  const prodYear = (220.32 * 12).toFixed(2);
+
+  $('s4').innerHTML = `
+    <div class="barcmp">${bars}</div>
+    <table>
+      <tr><th>Option</th><th class="num">Monthly</th><th class="num">12 months</th><th>Source</th></tr>
+      ${rows.map(r => `<tr><td>${esc(r[0])}</td><td class="num">${r[1].toFixed(2)}</td><td class="num">${(r[1] * 12).toFixed(2)}</td><td>${esc(r[2])}</td></tr>`).join('')}
+      <tr><td>AWS-only stack: RDS + DynamoDB + Timestream</td><td class="num">${awsOnly.toFixed(2)}</td><td class="num">${(awsOnly * 12).toFixed(2)}</td><td>§2.3a figures</td></tr>
+    </table>
+    <p class="lead">Difference between our Budget choice and the nearest alternative (Cloud SQL single zone):
+    <b>USD ${(56.46 - 51.03).toFixed(2)} per month</b>. Difference between Budget and Production:
+    <b>USD ${(220.32 - 51.03).toFixed(2)} per month</b>, or <b>USD ${(prodYear - year).toFixed(2)} per year</b>.</p>`;
+
+  $('s4why').innerHTML = `
+    AWS and Google Cloud land within a few dollars of each other at the budget end, so price alone does not
+    decide it; the proposal chooses AWS for the first-year Free Tier and for the serverless option that absorbs
+    payday spikes. The tier decision is the larger one: Production costs
+    <b>USD ${(220.32 - 51.03).toFixed(2)} more per month</b> for Multi-AZ failover, RDS Proxy and monitoring,
+    which a new business cannot justify before it has paying volume. Starting on Budget and moving up is the
+    reversible choice; starting on Production is not. That is the reasoning behind §1.2 and §1.7.`;
+}
+
+init().catch(e => { $('status').innerHTML = '<span class="err">Failed to load: ' + esc(e.message) + '</span>'; });
+</script>
+</body>
+</html>
