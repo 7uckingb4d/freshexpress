@@ -1,0 +1,27 @@
+﻿global.window = {};
+global.performance = { now: () => Date.now() };
+require("./assets/sim.js");
+const S = window.Sim, st = S.state;
+const t0 = Date.now();
+S.init();
+console.log("init ms:", Date.now() - t0);
+console.log("totalOrders:", st.totalOrders, "facts:", st.dw.facts, "runs:", st.etl.runs);
+console.log("etl raw/dup/rej/load:", st.etl.raw, st.etl.dup, st.etl.rej, st.etl.load);
+console.log("reject reasons:", st.etl.reasons);
+console.log("barangays:", Object.keys(st.dw.q1).length, "warehouses:", Object.keys(st.dw.q2).length);
+const q1 = Object.entries(st.dw.q1).map(([k,v])=>[k,Math.round(v.net)]).sort((a,b)=>b[1]-a[1]);
+console.log("q1 net profit:", q1);
+const q2 = Object.entries(st.dw.q2).map(([k,v])=>[k, Math.round(v.gross/Math.max(1,Object.keys(v.orders).length))]);
+console.log("q2 avg order revenue:", q2);
+// run 400 live minutes
+for (let i = 0; i < 400; i++) S.step();
+console.log("after 400 min -> minute:", st.minute, "orders:", st.totalOrders, "facts:", st.dw.facts, "queue:", st.pending.length, "runs:", st.etl.runs);
+console.log("latency p95:", Math.round(S.p95()), "failed:", st.failedWrites);
+console.log("temps:", st.vans.map(v=>v.temp.toFixed(1)).join(", "), "| series len:", st.vans[0].series.length);
+console.log("alerts:", st.alerts.length, st.alerts[0] ? st.alerts[0].text.slice(0,60) : "-");
+console.log("catalog:", st.catalog.length, "cost:", S.cost());
+S.setPayday(true); for (let i=0;i<30;i++) S.step();
+console.log("payday orders in last 30min:", st.orders.filter(o=>o.minute>st.minute-30).length);
+S.failover(); for (let i=0;i<3;i++) S.step();
+console.log("failed after failover:", st.failedWrites);
+console.log("attrs:", JSON.stringify(S.addAttribute()), "new doc:", S.addDocument().sku);
