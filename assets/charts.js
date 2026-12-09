@@ -134,79 +134,68 @@
       nodeFill: "#fff"
     };
 
-    // Layout constants
-    var COLS = [20, 190, 360, 548, 710, 866];
-    var NODE_W = [132, 132, 150, 126, 126, 122];
-    var NODE_H = [86, 86, 134, 86, 86, 80];
-    var ROWS = [120, 120, 96, 250, 120, 88]; // y positions
-    var STAGE_LABELS = ["CLIENTS", "OPERATIONAL DATA", "OPERATIONAL DATA", "OPERATIONAL DATA", "INTEGRATION", "DATA WAREHOUSE", "REPORTING"];
+    // Layout: columns with x, width, label
+    var COLUMNS = [
+      { x: 20, w: 132, label: "CLIENTS" },
+      { x: 190, w: 132, label: "OPERATIONAL DATA" },
+      { x: 360, w: 150, label: "OPERATIONAL DATA" },
+      { x: 548, w: 126, label: "INTEGRATION" },
+      { x: 710, w: 126, label: "DATA WAREHOUSE" },
+      { x: 866, w: 122, label: "REPORTING" }
+    ];
+
+    // Node definitions: { col, row, w, h, title, subtitle, dataKey, special }
+    var NODES = [
+      { col: 0, row: 0, w: 132, h: 86, title: "Mobile app", subtitle: "checkout + catalog", key: "nApp" },
+      { col: 0, row: 1, w: 132, h: 86, title: "Driver app", subtitle: "delivery status" },
+      { col: 0, row: 2, w: 132, h: 86, title: "Van sensors", subtitle: "4 vans · 1/min" },
+      { col: 1, row: 0, w: 150, h: 134, title: "Amazon RDS MySQL", subtitle: "orders · payments · Multi-AZ", key: "nPrimary", special: "rds" },
+      { col: 1, row: 1, w: 150, h: 70, title: "MongoDB Atlas", subtitle: "product catalog · JSON", key: "nDocs" },
+      { col: 1, row: 2, w: 150, h: 68, title: "InfluxDB Cloud", subtitle: "temperature · 30d retention", key: "nSeries" },
+      { col: 2, row: 0, w: 126, h: 86, title: "Event queue", subtitle: "order events", key: "nQueue" },
+      { col: 3, row: 0, w: 126, h: 86, title: "ETL job", subtitle: "00:10 PHT · clean & load", key: "nEtlRuns" },
+      { col: 4, row: 0, w: 122, h: 290, title: "Warehouse", subtitle: "star schema", key: "nFact", special: "warehouse" },
+      { col: 5, row: 0, w: 122, h: 70, title: "BI dashboard", subtitle: "profit · revenue", key: "nQueries" }
+    ];
+
+    var ROW_Y = [120, 220, 320]; // y positions for rows 0,1,2
 
     // Draw stage column headers
     var headerY = 62;
-    var stages = [
-      { x: COLS[0], w: NODE_W[0], label: "CLIENTS" },
-      { x: COLS[1], w: NODE_W[1], label: "OPERATIONAL DATA" },
-      { x: COLS[2], w: NODE_W[2], label: "OPERATIONAL DATA" },
-      { x: COLS[3], w: NODE_W[3], label: "INTEGRATION" },
-      { x: COLS[4], w: NODE_W[4], label: "DATA WAREHOUSE" },
-      { x: COLS[5], w: NODE_W[5], label: "REPORTING" }
-    ];
-    stages.forEach(function(s) {
-      var cx = s.x + s.w / 2;
+    COLUMNS.forEach(function(c) {
+      var cx = c.x + c.w / 2;
       var t = el("text", { x: cx, y: headerY, "text-anchor": "middle", "font-size": 13, "font-weight": 700, fill: COLORS.text });
-      t.textContent = s.label;
+      t.textContent = c.label;
       svg.appendChild(t);
-      // subtle line under header
-      svg.appendChild(el("line", { x1: s.x, y1: headerY + 12, x2: s.x + s.w, y2: headerY + 12, stroke: "#d5dee7", "stroke-width": 1.4 }));
+      svg.appendChild(el("line", { x1: c.x, y1: headerY + 12, x2: c.x + c.w, y2: headerY + 12, stroke: "#d5dee7", "stroke-width": 1.4 }));
     });
 
-    // Node definitions: [colIndex, rowIndex, title, subtitle, dataKey]
-    var nodes = [
-      [0, 0, "Mobile app", "checkout + catalog", "nApp"],
-      [0, 1, "Driver app", "delivery status", null],
-      [0, 2, "Van sensors", "4 vans · 1/min", null],
-      [1, 0, "Amazon RDS MySQL", "orders · payments · Multi-AZ", "nPrimary"],
-      [1, 1, "MongoDB Atlas", "product catalog · JSON", "nDocs"],
-      [1, 2, "InfluxDB Cloud", "temperature · 30d retention", "nSeries"],
-      [2, 0, "Event queue", "order events", "nQueue"],
-      [3, 0, "ETL job", "00:10 PHT · clean & load", "nEtlRuns"],
-      [4, 0, "Warehouse", "star schema", "nFact"],
-      [5, 0, "BI dashboard", "profit · revenue", "nQueries"]
-    ];
-
-    var nodeEls = {};
-
     // Draw nodes
-    nodes.forEach(function(n, i) {
-      var col = n[0], row = n[1];
-      var x = COLS[col], y = ROWS[row];
-      var w = NODE_W[col], h = NODE_H[col];
+    NODES.forEach(function(n, i) {
+      var col = COLUMNS[n.col];
+      var x = col.x, y = ROW_Y[n.row];
+      var w = n.w, h = n.h;
 
       var g = el("g", { "class": "node", "data-node": "n" + i, transform: "translate(" + x + "," + y + ")" });
 
-      // Special handling for RDS MySQL (has primary/standby sub-boxes)
-      if (i === 3) { // RDS MySQL
+      if (n.special === "rds") {
         var failing = state.failoverUntil > state.minute;
         g.appendChild(el("rect", { x: 0, y: 0, width: w, height: h, rx: 10, fill: COLORS.nodeFill, stroke: failing ? COLORS.borderAlarm : COLORS.border, "stroke-width": failing ? 2.2 : 1.2 }));
-        g.appendChild(el("text", { x: w/2, y: 26, "text-anchor": "middle", "font-size": 12.5, "font-weight": 700, fill: COLORS.text, textContent: n[2] }));
-        g.appendChild(el("text", { x: w/2, y: 46, "text-anchor": "middle", "font-size": 10.5, fill: COLORS.muted, textContent: n[3] }));
+        g.appendChild(el("text", { x: w/2, y: 26, "text-anchor": "middle", "font-size": 12.5, "font-weight": 700, fill: COLORS.text, textContent: n.title }));
+        g.appendChild(el("text", { x: w/2, y: 46, "text-anchor": "middle", "font-size": 10.5, fill: COLORS.muted, textContent: n.subtitle }));
 
-        // primary box
         var prim = failing ? "primary · down" : "primary · ok";
         g.appendChild(el("rect", { x: 16, y: 60, width: 118, height: 26, rx: 6, fill: COLORS.primary, stroke: COLORS.border, "stroke-width": 1 }));
-        g.appendChild(el("text", { x: 75, y: 77, "text-anchor": "middle", "font-size": 10.5, fill: "#2f6df6", "font-variant-numeric": "tabular-nums", id: n[4], textContent: prim }));
+        g.appendChild(el("text", { x: w/2, y: 77, "text-anchor": "middle", "font-size": 10.5, fill: "#2f6df6", "font-variant-numeric": "tabular-nums", id: n.key, textContent: prim }));
 
-        // standby box
         var stand = failing ? "standby · promoted" : "standby · hot";
         g.appendChild(el("rect", { x: 16, y: 94, width: 118, height: 26, rx: 6, fill: COLORS.standby, stroke: COLORS.border, "stroke-width": 1, "stroke-dasharray": "3 3" }));
-        g.appendChild(el("text", { x: 75, y: 111, "text-anchor": "middle", "font-size": 10.5, fill: "#6b7b8d", "font-variant-numeric": "tabular-nums", id: "nStandby", textContent: stand }));
+        g.appendChild(el("text", { x: w/2, y: 111, "text-anchor": "middle", "font-size": 10.5, fill: "#6b7b8d", "font-variant-numeric": "tabular-nums", id: "nStandby", textContent: stand }));
       }
-      // Special handling for Warehouse (expands to show inner dims)
-      else if (i === 8) {
-        var wh = 80 + 5 * 42; // tall box spanning
-        g.appendChild(el("rect", { x: 0, y: 0, width: w, height: wh, rx: 10, fill: COLORS.bg, stroke: COLORS.border, "stroke-width": 1.2 }));
-        g.appendChild(el("text", { x: w/2, y: 28, "text-anchor": "middle", "font-size": 12.5, "font-weight": 700, fill: COLORS.text, textContent: n[2] }));
-        g.appendChild(el("text", { x: w/2, y: 48, "text-anchor": "middle", "font-size": 10.5, fill: COLORS.muted, textContent: n[3] }));
+      else if (n.special === "warehouse") {
+        g.appendChild(el("rect", { x: 0, y: 0, width: w, height: h, rx: 10, fill: COLORS.bg, stroke: COLORS.border, "stroke-width": 1.2 }));
+        g.appendChild(el("text", { x: w/2, y: 28, "text-anchor": "middle", "font-size": 12.5, "font-weight": 700, fill: COLORS.text, textContent: n.title }));
+        g.appendChild(el("text", { x: w/2, y: 48, "text-anchor": "middle", "font-size": 10.5, fill: COLORS.muted, textContent: n.subtitle }));
 
         var inner = ["Fact_Sales (grain: one order line)", "Dim_Date", "Dim_Barangay", "Dim_Product", "Dim_Warehouse"];
         var iy = 92;
@@ -217,38 +206,44 @@
           iy += 42;
         });
       }
-      // Regular nodes
       else {
         g.appendChild(el("rect", { x: 0, y: 0, width: w, height: h, rx: 10, fill: COLORS.nodeFill, stroke: COLORS.border, "stroke-width": 1.2 }));
-        g.appendChild(el("text", { x: w/2, y: 30, "text-anchor": "middle", "font-size": 12.5, "font-weight": 700, fill: COLORS.text, textContent: n[2] }));
-        g.appendChild(el("text", { x: w/2, y: 50, "text-anchor": "middle", "font-size": 10.5, fill: COLORS.muted, textContent: n[3] }));
-        if (n[4]) {
-          g.appendChild(el("text", { x: w/2, y: 70, "text-anchor": "middle", "font-size": 10.5, fill: "#2f6df6", "font-variant-numeric": "tabular-nums", id: n[4], textContent: "—" }));
+        g.appendChild(el("text", { x: w/2, y: 30, "text-anchor": "middle", "font-size": 12.5, "font-weight": 700, fill: COLORS.text, textContent: n.title }));
+        g.appendChild(el("text", { x: w/2, y: 50, "text-anchor": "middle", "font-size": 10.5, fill: COLORS.muted, textContent: n.subtitle }));
+        if (n.key) {
+          g.appendChild(el("text", { x: w/2, y: 70, "text-anchor": "middle", "font-size": 10.5, fill: "#2f6df6", "font-variant-numeric": "tabular-nums", id: n.key, textContent: "—" }));
         }
       }
 
       svg.appendChild(g);
-      nodeEls["n" + i] = g;
     });
 
-    // Links (arrows)
-    var links = [
-      { from: [0,0], to: [1,0] }, // app -> rds
-      { from: [0,1], to: [1,0] }, // driver -> rds
-      { from: [0,2], to: [1,2], dashed: true }, // sensors -> influx
-      { from: [1,0], to: [2,0] }, // rds -> queue
-      { from: [2,0], to: [3,0] }, // queue -> etl
-      { from: [3,0], to: [4,0] }, // etl -> warehouse
-      { from: [4,0], to: [5,0] }  // warehouse -> bi
+    // Links: from node index to node index
+    var LINKS = [
+      { from: 0, to: 3 },      // app -> rds
+      { from: 1, to: 3 },      // driver -> rds
+      { from: 2, to: 5, dashed: true }, // sensors -> influx
+      { from: 3, to: 6 },      // rds -> queue
+      { from: 6, to: 7 },      // queue -> etl
+      { from: 7, to: 8 },      // etl -> warehouse
+      { from: 8, to: 9 }       // warehouse -> bi
     ];
 
-    function center(nidx) {
-      var n = nodes[nidx];
-      var col = n[0], row = n[1];
-      var x = COLS[col] + NODE_W[col] / 2;
-      var y = ROWS[row] + (nidx === 8 ? (80 + 5 * 42) / 2 : NODE_H[col] / 2);
-      // adjust for RDS MySQL (taller)
-      if (nidx === 3) y = ROWS[0] + 134 / 2;
+    function nodeRight(idx) {
+      var n = NODES[idx];
+      var col = COLUMNS[n.col];
+      var x = col.x + n.w;
+      var y = ROW_Y[n.row] + n.h / 2;
+      if (idx === 3) y = ROW_Y[0] + 134 / 2; // RDS center
+      return { x: x, y: y };
+    }
+
+    function nodeLeft(idx) {
+      var n = NODES[idx];
+      var col = COLUMNS[n.col];
+      var x = col.x;
+      var y = ROW_Y[n.row] + n.h / 2;
+      if (idx === 8) y = ROW_Y[0] + 290 / 2; // warehouse center
       return { x: x, y: y };
     }
 
@@ -257,29 +252,11 @@
     svg.appendChild(marker);
 
     var linkGroup = el("g", { "class": "links" });
-    links.forEach(function(l) {
-      var p1 = center(l.from[0] * 3 + l.from[1]); // hacky index mapping
-      var p2 = center(l.to[0] * 3 + l.to[1]);
-      // Better: map node indices
-      var idxMap = { "0-0":0, "0-1":1, "0-2":2, "1-0":3, "1-1":4, "1-2":5, "2-0":6, "3-0":7, "4-0":8, "5-0":9 };
-      var fromIdx = idxMap[l.from[0]+"-"+l.from[1]];
-      var toIdx = idxMap[l.to[0]+"-"+l.to[1]];
-      if (fromIdx == null || toIdx == null) return;
-      var p1 = center(fromIdx);
-      var p2 = center(toIdx);
-
-      // For horizontal links, draw from right edge of from to left edge of to
-      var fromNode = nodes[fromIdx];
-      var toNode = nodes[toIdx];
-      var fx = COLS[fromNode[0]] + NODE_W[fromNode[0]];
-      var fy = ROWS[fromNode[1]] + NODE_H[fromNode[1]] / 2;
-      if (fromIdx === 3) fy = ROWS[0] + 134 / 2; // RDS center
-      var tx = COLS[toNode[0]];
-      var ty = ROWS[toNode[1]] + NODE_H[toNode[1]] / 2;
-      if (toIdx === 8) ty = ROWS[0] + (80 + 5 * 42) / 2; // warehouse center
-
+    LINKS.forEach(function(l) {
+      var p1 = nodeRight(l.from);
+      var p2 = nodeLeft(l.to);
       var path = el("path", {
-        d: "M" + fx + "," + fy + " H" + tx,
+        d: "M" + p1.x + "," + p1.y + " H" + p2.x,
         stroke: COLORS.link, "stroke-width": 1.6, fill: "none",
         "marker-end": "url(#arw)"
       });
