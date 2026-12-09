@@ -63,10 +63,9 @@
     var failing = st.minute < st.failoverUntil;
     var rate = ordersPerHour();
 
+    // Update live text elements
     $("nApp").textContent = rate + " orders/hr";
     $("nProxy").textContent = Math.min(180, 40 + st.pending.length / 25).toFixed(0) + " conns";
-    $("nPrimary").textContent = failing ? "primary · down" : "primary · ok";
-    $("nStandby").textContent = failing ? "standby · promoted" : "standby · hot";
     $("nDocs").textContent = st.catalog.length + " documents";
     $("nSeries").textContent = int.format(st.vans.reduce(function (a, v) { return a + v.series.length; }, 0)) + " points";
     $("nQueue").textContent = int.format(st.pending.length) + " pending";
@@ -79,6 +78,9 @@
     $("kLatency").textContent = Math.round(S.p95()) + " ms";
     $("kErrors").textContent = int.format(st.failedWrites);
     $("kRows").textContent = int.format(st.dw.facts);
+
+    // Regenerate the architecture SVG with current state
+    Charts.arch($("arch"), { state: st });
   }
 
   function ordersPerHour() {
